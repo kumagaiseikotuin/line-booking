@@ -484,14 +484,12 @@
       <!-- メニュー選択 -->
       <div class="card">
         <p class="card-title">1. メニューを選択</p>
-        <div class="menu-tabs">
+<div class="menu-tabs">
           <button type="button" id="btnMenuFirst" class="menu-btn" onclick="selectMenu('first')">
             初めての方
-            <span id="labelFirstDur">約60分</span>
           </button>
           <button type="button" id="btnMenuRepeat" class="menu-btn" onclick="selectMenu('repeat')">
             2回目以降の方
-            <span id="labelRepeatDur">約30分</span>
           </button>
         </div>
         <p id="menuHint" class="menu-hint"></p>
@@ -642,10 +640,8 @@
           document.getElementById('inputPhone').value = json.customer.phone || '';
         }
 
-        // 設定値の反映
+// 設定値の反映
         if (json.config) {
-          document.getElementById('labelFirstDur').textContent = '約' + json.config.firstDuration + '分';
-          document.getElementById('labelRepeatDur').textContent = '約' + json.config.repeatDuration + '分';
           if (json.config.deadlineHours > 0) {
             document.getElementById('deadlineNote').textContent = '※開始' + json.config.deadlineHours + '時間前まで受付';
           }
@@ -791,7 +787,7 @@
       const isRepeat = state.selectedMenu === 'repeat';
       const duration = isRepeat ? cfg.repeatDuration : cfg.firstDuration;
       const endTime = calcEndTime(startTime, duration);
-      const menuLabel = isRepeat ? '2回目以降（' + duration + '分）' : '初回（' + duration + '分）';
+      const menuLabel = isRepeat ? '2回目以降' : '初回';
 
       state.selectedSlot = {
         date: dayObj.date,
