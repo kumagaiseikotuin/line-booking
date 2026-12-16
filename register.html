@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>くまがい整骨院 患者様登録</title>
+  <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <style>
+    html, body, header, main, section, div, p, h1, h2, input, button {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+      background: #f5f7f6;
+      color: #222222;
+      line-height: 1.5;
+    }
+    .header {
+      background: #1f7a63;
+      color: #ffffff;
+      padding: 14px 16px;
+      text-align: center;
+    }
+    .header h1 {
+      margin: 0;
+      font-size: 17px;
+    }
+    .container {
+      max-width: 480px;
+      margin: 16px auto;
+      padding: 0 12px;
+    }
+    .card {
+      background: #ffffff;
+      border-radius: 10px;
+      padding: 18px 16px;
+      border: 1px solid #dfe5e2;
+    }
+    .lead {
+      font-size: 13px;
+      color: #555555;
+      margin: 0 0 16px;
+    }
+    .form-group {
+      margin-bottom: 14px;
+    }
+    label {
+      display: block;
+      font-size: 14px;
+      font-weight: 700;
+      margin-bottom: 5px;
+    }
+    input {
+      width: 100%;
+      padding: 12px;
+      font-size: 16px;
+      border: 1px solid #c5ceca;
+      border-radius: 8px;
+    }
+    .help {
+      font-size: 12px;
+      color: #666666;
+      margin: 4px 0 0;
+    }
+    .btn {
+      width: 100%;
+      padding: 13px;
+      border: none;
+      border-radius: 8px;
+      background: #1f7a63;
+      color: #ffffff;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      margin-top: 6px;
+    }
+    .btn:disabled {
+      opacity: 0.55;
+    }
+    .error {
+      background: #fdeeee;
+      border: 1px solid #f2bcbc;
+      color: #c93b3b;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 13px;
+      margin-bottom: 14px;
+    }
+    .center {
+      text-align: center;
+      padding: 28px 12px;
+    }
+    .done-mark {
+      width: 52px;
+      height: 52px;
+      line-height: 52px;
+      border-radius: 50%;
+      background: #1f7a63;
+      color: #ffffff;
+      font-size: 28px;
+      margin: 0 auto 12px;
+      font-weight: 700;
+    }
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <h1>くまがい整骨院 LINE登録</h1>
+  </header>
+
+  <main class="container">
+    <section id="viewLoading" class="card center">
+      <p style="margin: 0;">読み込み中...</p>
+    </section>
+
+    <section id="viewForm" class="card hidden">
+      <p class="lead">お名前と携帯電話番号を入力して「登録する」を押してください。</p>
+      <div id="errorBox" class="error hidden"></div>
+
+      <div class="form-group">
+        <label for="inputName">お名前（フルネーム）</label>
+        <input type="text" id="inputName" placeholder="例：山田 太郎" autocomplete="name">
+      </div>
+
+      <div class="form-group">
+        <label for="inputPhone">携帯電話番号</label>
+        <input type="tel" id="inputPhone" inputmode="tel" placeholder="例：09012345678" autocomplete="tel">
+        <p class="help">ハイフンなしの半角数字で入力してください。</p>
+      </div>
+
+      <button type="button" id="btnSubmit" class="btn" onclick="submitRegister()">登録する</button>
+    </section>
+
+    <section id="viewDone" class="card center hidden">
+      <div class="done-mark">✓</div>
+      <h2 style="margin: 0 0 10px; font-size: 18px; color: #165c4a;">登録が完了しました</h2>
+      <p style="font-size: 13px; color: #555555; margin: 0 0 18px;">ありがとうございます。このまま画面を閉じてください。</p>
+      <button type="button" class="btn" onclick="closeScreen()">画面を閉じる</button>
+    </section>
+  </main>
+
+  <script>
+    // 以下の2か所をご自身の値に書き換えてください
+    const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbyZjZjff171pjh0RLh3eI074jKtvSvxodMTbLeHIf_x0t4-Zi29F9p5Zfau9ZxAcAVb/exec';
+    const LIFF_ID = '2013221512-v5XBJytV';
+
+    let lineUserId = '';
+
+    window.addEventListener('DOMContentLoaded', async function() {
+      try {
+        await liff.init({ liffId: LIFF_ID });
+        if (!liff.isLoggedIn()) {
+          liff.login();
+          return;
+        }
+        const profile = await liff.getProfile();
+        lineUserId = profile.userId || '';
+        showView('viewForm');
+      } catch (err) {
+        showView('viewForm');
+        showError('LINEとの連携に失敗しました。LINEアプリから開き直してください。');
+      }
+    });
+
+    async function submitRegister() {
+      const name = document.getElementById('inputName').value.trim();
+      const rawPhone = document.getElementById('inputPhone').value;
+      const phone = String(rawPhone || '')
+        .replace(/[０-９]/g, function(s) { return String.fromCharCode(s.charCodeAt(0) - 0xFEE0); })
+        .replace(/[^\d]/g, '');
+
+      if (!name) {
+        showError('お名前を入力してください。');
+        return;
+      }
+      if (!/^0\d{9,10}$/.test(phone)) {
+        showError('携帯電話番号はハイフンなしの10桁または11桁の数字で入力してください。');
+        return;
+      }
+
+      hideError();
+      const btn = document.getElementById('btnSubmit');
+      btn.disabled = true;
+      btn.textContent = '登録しています...';
+
+      try {
+        const res = await fetch(GAS_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            action: 'register',
+            userId: lineUserId,
+            name: name,
+            phone: phone
+          })
+        });
+
+        const json = await res.json();
+        if (!json.ok) {
+          showError(json.error || '登録に失敗しました。');
+          btn.disabled = false;
+          btn.textContent = '登録する';
+          return;
+        }
+
+        showView('viewDone');
+      } catch (err) {
+        showError('通信エラーが発生しました。もう一度お試しください。');
+        btn.disabled = false;
+        btn.textContent = '登録する';
+      }
+    }
+
+    function closeScreen() {
+      if (typeof liff !== 'undefined' && liff.isInClient()) {
+        liff.closeWindow();
+      }
+    }
+
+    function showView(id) {
+      ['viewLoading', 'viewForm', 'viewDone'].forEach(function(v) {
+        document.getElementById(v).classList.toggle('hidden', v !== id);
+      });
+    }
+
+    function showError(msg) {
+      const el = document.getElementById('errorBox');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    }
+
+    function hideError() {
+      const el = document.getElementById('errorBox');
+      el.textContent = '';
+      el.classList.add('hidden');
+    }
+  </script>
+</body>
+</html>
