@@ -1,1 +1,954 @@
-準備中
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ネット予約</title>
+  <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <style>
+    :root {
+      --primary: #1f7a63;
+      --primary-dark: #165c4a;
+      --primary-light: #e8f5f0;
+      --bg: #f5f7f6;
+      --card: #ffffff;
+      --text: #222222;
+      --sub: #666666;
+      --border: #dfe5e2;
+      --danger: #c93b3b;
+      --danger-bg: #fdeeee;
+      --sat: #1e6bc4;
+      --sun: #d03c3c;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .header {
+      background-color: var(--primary);
+      color: #ffffff;
+      padding: 14px 16px;
+      text-align: center;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+    }
+
+    .header h1 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+
+    .container {
+      max-width: 640px;
+      margin: 0 auto;
+      padding: 12px 12px 36px;
+    }
+
+    .card {
+      background: var(--card);
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 12px;
+      border: 1px solid var(--border);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    }
+
+    .card-title {
+      font-size: 14px;
+      font-weight: 700;
+      margin: 0 0 10px;
+      color: var(--primary-dark);
+    }
+
+    /* 次回予約カード */
+    .upcoming-card {
+      background: var(--primary-light);
+      border: 1px solid #b8dfd2;
+    }
+
+    .upcoming-item {
+      background: #ffffff;
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 6px;
+      font-size: 14px;
+    }
+
+    .upcoming-item:last-of-type {
+      margin-bottom: 0;
+    }
+
+    .upcoming-date {
+      font-weight: 700;
+      color: var(--primary-dark);
+    }
+
+    .upcoming-note {
+      font-size: 12px;
+      color: var(--sub);
+      margin: 8px 0 0;
+    }
+
+    /* メニュー切り替え */
+    .menu-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .menu-btn {
+      appearance: none;
+      border: 2px solid var(--border);
+      background: #ffffff;
+      color: var(--text);
+      border-radius: 8px;
+      padding: 10px 6px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.15s ease;
+    }
+
+    .menu-btn span {
+      display: block;
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--sub);
+      margin-top: 2px;
+    }
+
+    .menu-btn.active {
+      border-color: var(--primary);
+      background: var(--primary-light);
+      color: var(--primary-dark);
+    }
+
+    .menu-btn.active span {
+      color: var(--primary-dark);
+    }
+
+    .menu-hint {
+      font-size: 12px;
+      color: var(--sub);
+      margin: 8px 0 0;
+    }
+
+    /* 週間ナビゲーション */
+    .week-nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      gap: 8px;
+    }
+
+    .week-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: var(--text);
+      border-radius: 6px;
+      padding: 7px 12px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .week-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .week-range {
+      font-size: 14px;
+      font-weight: 700;
+      text-align: center;
+    }
+
+    /* 週間○×テーブル */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    table.schedule {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      background: #ffffff;
+    }
+
+    table.schedule th,
+    table.schedule td {
+      border-bottom: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+      text-align: center;
+      padding: 0;
+      vertical-align: middle;
+    }
+
+    table.schedule th:last-child,
+    table.schedule td:last-child {
+      border-right: none;
+    }
+
+    table.schedule tr:last-child td {
+      border-bottom: none;
+    }
+
+    table.schedule thead th {
+      background: #f8faf9;
+      padding: 6px 2px;
+      font-size: 12px;
+      line-height: 1.25;
+      font-weight: 700;
+    }
+
+    table.schedule th.time-col,
+    table.schedule td.time-col {
+      width: 54px;
+      background: #f8faf9;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--sub);
+    }
+
+    .dow-sat {
+      color: var(--sat);
+    }
+
+    .dow-sun {
+      color: var(--sun);
+    }
+
+    .holiday-badge {
+      display: inline-block;
+      font-size: 10px;
+      color: var(--sun);
+      margin-left: 1px;
+    }
+
+    .slot-btn {
+      width: 100%;
+      height: 40px;
+      border: none;
+      background: #ffffff;
+      color: var(--primary);
+      font-size: 18px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .slot-btn:active {
+      background: var(--primary-light);
+    }
+
+    .slot-ng {
+      height: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #c2c8c5;
+      font-size: 14px;
+      background: #fbfcfb;
+    }
+
+    .slot-closed {
+      height: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #d0d5d3;
+      font-size: 13px;
+      background: #f3f5f4;
+    }
+
+    tr.break-row td {
+      background: #eef2f0;
+      color: var(--sub);
+      font-size: 11px;
+      padding: 4px 0;
+      height: auto;
+    }
+
+    .legend {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--sub);
+    }
+
+    /* 入力・確認画面 */
+    .summary-box {
+      background: var(--primary-light);
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 14px;
+      font-size: 14px;
+    }
+
+    .summary-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 4px 0;
+      border-bottom: 1px dashed #b8dfd2;
+    }
+
+    .summary-row:last-child {
+      border-bottom: none;
+    }
+
+    .summary-label {
+      color: var(--sub);
+      font-size: 13px;
+    }
+
+    .summary-val {
+      font-weight: 700;
+      color: var(--primary-dark);
+    }
+
+    .form-group {
+      margin-bottom: 14px;
+    }
+
+    .form-label {
+      display: block;
+      font-size: 14px;
+      font-weight: 700;
+      margin-bottom: 5px;
+    }
+
+    .req {
+      display: inline-block;
+      background: var(--danger);
+      color: #ffffff;
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      margin-left: 6px;
+      font-weight: 700;
+    }
+
+    .form-input {
+      width: 100%;
+      padding: 11px 12px;
+      font-size: 16px;
+      border: 1px solid #c5ceca;
+      border-radius: 8px;
+      background: #ffffff;
+      color: var(--text);
+    }
+
+    .form-input:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px rgba(31, 122, 99, 0.15);
+    }
+
+    .form-help {
+      font-size: 12px;
+      color: var(--sub);
+      margin: 4px 0 0;
+    }
+
+    .btn-primary {
+      width: 100%;
+      padding: 13px;
+      border: none;
+      border-radius: 8px;
+      background: var(--primary);
+      color: #ffffff;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-secondary {
+      width: 100%;
+      padding: 11px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #ffffff;
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      margin-top: 10px;
+    }
+
+    .alert-error {
+      background: var(--danger-bg);
+      border: 1px solid #f2bcbc;
+      color: var(--danger);
+      border-radius: 8px;
+      padding: 11px 12px;
+      font-size: 13px;
+      margin-bottom: 12px;
+      white-space: pre-wrap;
+    }
+
+    .center-box {
+      text-align: center;
+      padding: 40px 16px;
+    }
+
+    .spinner {
+      width: 36px;
+      height: 36px;
+      border: 4px solid #dce5e1;
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      margin: 0 auto 14px;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .done-icon {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      background: var(--primary);
+      color: #ffffff;
+      font-size: 30px;
+      line-height: 56px;
+      margin: 0 auto 14px;
+      font-weight: 700;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+
+  <header class="header">
+    <h1 id="headerTitle">ネット予約</h1>
+  </header>
+
+  <main class="container">
+    <!-- 読み込み画面 -->
+    <section id="viewLoading" class="card center-box">
+      <div class="spinner"></div>
+      <div id="loadingText">空き状況を読み込んでいます...</div>
+    </section>
+
+    <!-- 全体エラー画面 -->
+    <section id="viewFatalError" class="card hidden">
+      <div class="alert-error" id="fatalErrorText"></div>
+      <button type="button" class="btn-secondary" onclick="location.reload()">再読み込みする</button>
+    </section>
+
+    <!-- ステップ1：空き状況カレンダー画面 -->
+    <section id="viewCalendar" class="hidden">
+      <!-- 今後の予約表示（ある場合のみ表示） -->
+      <div id="upcomingBox" class="card upcoming-card hidden">
+        <p class="card-title">現在のご予約</p>
+        <div id="upcomingList"></div>
+        <p class="upcoming-note">※ご予約の変更・キャンセルは、LINEトークより直接ご連絡ください。</p>
+      </div>
+
+      <!-- メニュー選択 -->
+      <div class="card">
+        <p class="card-title">1. メニューを選択</p>
+        <div class="menu-tabs">
+          <button type="button" id="btnMenuFirst" class="menu-btn" onclick="selectMenu('first')">
+            初めての方
+            <span id="labelFirstDur">約60分</span>
+          </button>
+          <button type="button" id="btnMenuRepeat" class="menu-btn" onclick="selectMenu('repeat')">
+            2回目以降の方
+            <span id="labelRepeatDur">約30分</span>
+          </button>
+        </div>
+        <p id="menuHint" class="menu-hint"></p>
+      </div>
+
+      <!-- 空き状況○×表 -->
+      <div class="card">
+        <p class="card-title">2. ご希望の日時（○）をタップ</p>
+        <div class="week-nav">
+          <button type="button" id="btnPrevWeek" class="week-btn" onclick="changeWeek(-1)">← 前の週</button>
+          <div id="weekRangeLabel" class="week-range"></div>
+          <button type="button" id="btnNextWeek" class="week-btn" onclick="changeWeek(1)">次の週 →</button>
+        </div>
+        <div class="table-wrap">
+          <table class="schedule">
+            <thead id="scheduleHead"></thead>
+            <tbody id="scheduleBody"></tbody>
+          </table>
+        </div>
+        <div class="legend">
+          <span>○：予約可 ×：満席・受付終了 −：休診</span>
+          <span id="deadlineNote"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ステップ2：お名前・電話番号入力＆確認画面 -->
+    <section id="viewForm" class="card hidden">
+      <p class="card-title">3. ご予約内容の確認・お客様情報</p>
+
+      <div id="formError" class="alert-error hidden"></div>
+
+      <div class="summary-box">
+        <div class="summary-row">
+          <span class="summary-label">メニュー</span>
+          <span class="summary-val" id="confirmMenu"></span>
+        </div>
+        <div class="summary-row">
+          <span class="summary-label">ご希望日時</span>
+          <span class="summary-val" id="confirmDateTime"></span>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="inputName">お名前（フルネーム）<span class="req">必須</span></label>
+        <input type="text" id="inputName" class="form-input" placeholder="例：山田 太郎" autocomplete="name">
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="inputPhone">携帯電話番号<span class="req">必須</span></label>
+        <input type="tel" id="inputPhone" class="form-input" inputmode="tel" placeholder="例：09012345678" autocomplete="tel">
+        <p class="form-help">※ハイフンなしで入力してください。2回目以降は自動入力されます。</p>
+      </div>
+
+      <button type="button" id="btnSubmit" class="btn-primary" onclick="submitReservation()">この内容で予約を確定する</button>
+      <button type="button" id="btnBack" class="btn-secondary" onclick="backToCalendar()">日時を選び直す</button>
+    </section>
+
+    <!-- ステップ3：予約完了画面 -->
+    <section id="viewDone" class="card center-box hidden">
+      <div class="done-icon">✓</div>
+      <h2 style="margin: 0 0 8px; font-size: 18px; color: var(--primary-dark);">ご予約が確定しました</h2>
+      <p id="doneDetail" style="font-size: 14px; margin: 0 0 14px;"></p>
+      <p style="font-size: 13px; color: var(--sub); margin: 0 0 18px;">
+        LINEのトーク画面に予約確定メッセージをお送りしています。
+      </p>
+      <button type="button" class="btn-primary" onclick="closeLiffWindow()">トーク画面へ戻る</button>
+    </section>
+  </main>
+
+  <script>
+    // ============================================================
+    // 以下の2か所をご自身の値に書き換えてください（シングルクォーテーションは消さない）
+    // ============================================================
+    const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbyZjZjff171pjh0RLh3eI074jKtvSvxodMTbLeHIf_x0t4-Zi29F9p5Zfau9ZxAcAVb/exec';
+    const LIFF_ID = '2013221512-v5XBJytV';
+    const CLINIC_NAME = 'くまがい整骨院 ネット予約';
+
+    // 画面内で保持する状態
+    const state = {
+      userId: '',
+      isKnownUser: false,
+      selectedMenu: 'first',
+      weekStartIndex: 0,
+      selectedSlot: null,
+      data: null,
+      submitting: false
+    };
+
+    document.getElementById('headerTitle').textContent = CLINIC_NAME;
+    document.title = CLINIC_NAME;
+
+    window.addEventListener('DOMContentLoaded', initApp);
+
+    async function initApp() {
+      if (!GAS_API_URL.startsWith('https://') || LIFF_ID.indexOf('ここに') !== -1) {
+        showFatalError('初期設定が未完了です。index.html内の「GAS_API_URL」と「LIFF_ID」を正しい値に書き換えて保存してください。');
+        return;
+      }
+
+      try {
+        setLoadingText('LINEと連携しています...');
+        await liff.init({ liffId: LIFF_ID });
+
+        if (!liff.isLoggedIn()) {
+          liff.login();
+          return;
+        }
+
+        try {
+          const profile = await liff.getProfile();
+          state.userId = profile.userId || '';
+        } catch (profileErr) {
+          showFatalError('LINEのプロフィール取得に失敗しました。LINE DevelopersのLIFF設定でScopeの「profile」がオンになっているか確認してください。');
+          return;
+        }
+
+        await loadScheduleData();
+      } catch (err) {
+        showFatalError('画面の初期化に失敗しました。\n' + (err.message || err));
+      }
+    }
+
+    async function loadScheduleData() {
+      showView('viewLoading');
+      setLoadingText('空き状況を読み込んでいます...');
+
+      try {
+        const url = GAS_API_URL + '?userId=' + encodeURIComponent(state.userId);
+        const res = await fetch(url, { method: 'GET' });
+        if (!res.ok) {
+          throw new Error('サーバーから応答を取得できませんでした（コード: ' + res.status + '）');
+        }
+
+        const json = await res.json();
+        if (!json.ok) {
+          throw new Error(json.error || '空き状況の取得に失敗しました。');
+        }
+
+        state.data = json;
+        state.isKnownUser = !!json.isKnownUser;
+        state.selectedMenu = json.defaultMenu === 'repeat' ? 'repeat' : 'first';
+        state.weekStartIndex = 0;
+
+        // 顧客情報の自動入力
+        if (json.customer) {
+          document.getElementById('inputName').value = json.customer.name || '';
+          document.getElementById('inputPhone').value = json.customer.phone || '';
+        }
+
+        // 設定値の反映
+        if (json.config) {
+          document.getElementById('labelFirstDur').textContent = '約' + json.config.firstDuration + '分';
+          document.getElementById('labelRepeatDur').textContent = '約' + json.config.repeatDuration + '分';
+          if (json.config.deadlineHours > 0) {
+            document.getElementById('deadlineNote').textContent = '※開始' + json.config.deadlineHours + '時間前まで受付';
+          }
+        }
+
+        renderUpcoming();
+        updateMenuUI();
+        renderScheduleTable();
+        showView('viewCalendar');
+      } catch (err) {
+        showFatalError('空き状況の読み込みに失敗しました。\nGASのデプロイ設定（アクセスできるユーザー：全員）を確認してください。\n詳細: ' + err.message);
+      }
+    }
+
+    function renderUpcoming() {
+      const box = document.getElementById('upcomingBox');
+      const listEl = document.getElementById('upcomingList');
+      const list = (state.data && state.data.upcomingReservations) || [];
+
+      if (list.length === 0) {
+        box.classList.add('hidden');
+        return;
+      }
+
+      listEl.innerHTML = '';
+      list.forEach(item => {
+        const div = document.createElement('div');
+        div.className = 'upcoming-item';
+        div.innerHTML =
+          '<div class="upcoming-date">' + escapeHtml(item.dateLabel) + ' ' + escapeHtml(item.startTime) + '〜' + escapeHtml(item.endTime) + '</div>' +
+          '<div>' + escapeHtml(item.menu) + '</div>';
+        listEl.appendChild(div);
+      });
+      box.classList.remove('hidden');
+    }
+
+    function selectMenu(menuKey) {
+      state.selectedMenu = menuKey;
+      updateMenuUI();
+      renderScheduleTable();
+    }
+
+    function updateMenuUI() {
+      const btnFirst = document.getElementById('btnMenuFirst');
+      const btnRepeat = document.getElementById('btnMenuRepeat');
+      const hint = document.getElementById('menuHint');
+
+      btnFirst.classList.toggle('active', state.selectedMenu === 'first');
+      btnRepeat.classList.toggle('active', state.selectedMenu === 'repeat');
+
+      if (state.isKnownUser) {
+        hint.textContent = '2回目以降として自動選択されています。お名前・電話番号も自動入力されます。';
+      } else {
+        hint.textContent = '※お電話等ですでにご来院されたことがある方は「2回目以降の方」を選んでください。';
+      }
+    }
+
+    function changeWeek(delta) {
+      const days = (state.data && state.data.days) || [];
+      const nextIndex = state.weekStartIndex + delta * 7;
+      if (nextIndex < 0 || nextIndex >= days.length) return;
+      state.weekStartIndex = nextIndex;
+      renderScheduleTable();
+    }
+
+    function renderScheduleTable() {
+      const days = (state.data && state.data.days) || [];
+      const timeAxis = (state.data && state.data.timeAxis) || [];
+      const visibleDays = days.slice(state.weekStartIndex, state.weekStartIndex + 7);
+
+      if (visibleDays.length === 0) return;
+
+      // 週の範囲表示と前後ボタンの制御
+      const firstDay = visibleDays[0];
+      const lastDay = visibleDays[visibleDays.length - 1];
+      document.getElementById('weekRangeLabel').textContent = firstDay.label + '〜' + lastDay.label;
+      document.getElementById('btnPrevWeek').disabled = state.weekStartIndex === 0;
+      document.getElementById('btnNextWeek').disabled = state.weekStartIndex + 7 >= days.length;
+
+      // ヘッダー行の作成
+      const thead = document.getElementById('scheduleHead');
+      let headHtml = '<tr><th class="time-col">時間</th>';
+      visibleDays.forEach(d => {
+        let cls = '';
+        if (d.dow === '日' || d.isHoliday) cls = 'dow-sun';
+        else if (d.dow === '土') cls = 'dow-sat';
+
+        const holidayMark = d.isHoliday ? '<span class="holiday-badge">祝</span>' : '';
+        headHtml += '<th class="' + cls + '">' + escapeHtml(d.label) + '<br>(' + escapeHtml(d.dow) + ')' + holidayMark + '</th>';
+      });
+      headHtml += '</tr>';
+      thead.innerHTML = headHtml;
+
+      // ボディ行の作成（午前・午後の間に区切り行を自動挿入）
+      const tbody = document.getElementById('scheduleBody');
+      tbody.innerHTML = '';
+
+      let prevMin = null;
+      timeAxis.forEach(timeStr => {
+        const curMin = toMinutes(timeStr);
+        if (prevMin !== null && curMin - prevMin > 60) {
+          const breakTr = document.createElement('tr');
+          breakTr.className = 'break-row';
+          breakTr.innerHTML = '<td colspan="' + (visibleDays.length + 1) + '">午後の部</td>';
+          tbody.appendChild(breakTr);
+        }
+        prevMin = curMin;
+
+        const tr = document.createElement('tr');
+        const tdTime = document.createElement('td');
+        tdTime.className = 'time-col';
+        tdTime.textContent = timeStr;
+        tr.appendChild(tdTime);
+
+        visibleDays.forEach(d => {
+          const td = document.createElement('td');
+          const slots = (d.slots && d.slots[state.selectedMenu]) || [];
+
+          if (d.isClosed) {
+            td.innerHTML = '<div class="slot-closed">−</div>';
+          } else if (slots.indexOf(timeStr) !== -1) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'slot-btn';
+            btn.textContent = '○';
+            btn.setAttribute('aria-label', d.label + ' ' + timeStr + 'を予約');
+            btn.onclick = function() {
+              openConfirmForm(d, timeStr);
+            };
+            td.appendChild(btn);
+          } else {
+            td.innerHTML = '<div class="slot-ng">×</div>';
+          }
+          tr.appendChild(td);
+        });
+
+        tbody.appendChild(tr);
+      });
+    }
+
+    function openConfirmForm(dayObj, startTime) {
+      const cfg = state.data.config || { firstDuration: 60, repeatDuration: 30 };
+      const isRepeat = state.selectedMenu === 'repeat';
+      const duration = isRepeat ? cfg.repeatDuration : cfg.firstDuration;
+      const endTime = calcEndTime(startTime, duration);
+      const menuLabel = isRepeat ? '2回目以降（' + duration + '分）' : '初回（' + duration + '分）';
+
+      state.selectedSlot = {
+        date: dayObj.date,
+        label: dayObj.label,
+        dow: dayObj.dow,
+        startTime: startTime,
+        endTime: endTime,
+        menuLabel: menuLabel
+      };
+
+      document.getElementById('confirmMenu').textContent = menuLabel;
+      document.getElementById('confirmDateTime').textContent =
+        dayObj.label + '（' + dayObj.dow + '） ' + startTime + '〜' + endTime;
+
+      hideFormError();
+      showView('viewForm');
+      window.scrollTo(0, 0);
+    }
+
+    function backToCalendar() {
+      hideFormError();
+      showView('viewCalendar');
+      window.scrollTo(0, 0);
+    }
+
+    async function submitReservation() {
+      if (state.submitting || !state.selectedSlot) return;
+
+      const name = document.getElementById('inputName').value.trim();
+      const rawPhone = document.getElementById('inputPhone').value;
+      const phone = normalizePhone(rawPhone);
+
+      if (!name) {
+        showFormError('お名前を入力してください。');
+        return;
+      }
+      if (!/^0\d{9,10}$/.test(phone)) {
+        showFormError('携帯電話番号はハイフンなしの10桁または11桁の数字で入力してください。');
+        return;
+      }
+
+      hideFormError();
+      state.submitting = true;
+      const btnSubmit = document.getElementById('btnSubmit');
+      const btnBack = document.getElementById('btnBack');
+      btnSubmit.disabled = true;
+      btnBack.disabled = true;
+      btnSubmit.textContent = '予約を登録しています...';
+
+      try {
+        const payload = {
+          action: 'reserve',
+          userId: state.userId,
+          menu: state.selectedMenu,
+          date: state.selectedSlot.date,
+          startTime: state.selectedSlot.startTime,
+          name: name,
+          phone: phone
+        };
+
+        // GASのCORS制約を回避するため text/plain でJSON文字列を送信
+        const res = await fetch(GAS_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+
+        const json = await res.json();
+        if (!json.ok) {
+          showFormError(json.error || '予約の登録に失敗しました。');
+          return;
+        }
+
+        // 完了画面を表示
+        document.getElementById('doneDetail').textContent =
+          state.selectedSlot.label + '（' + state.selectedSlot.dow + '） ' +
+          json.startTime + '〜' + json.endTime + ' ／ ' + json.menu;
+        showView('viewDone');
+
+        // LINEアプリ内なら2秒後に自動で閉じる
+        if (typeof liff !== 'undefined' && liff.isInClient()) {
+          setTimeout(function() {
+            liff.closeWindow();
+          }, 2000);
+        }
+      } catch (err) {
+        showFormError('通信エラーが発生しました。電波の良い場所で再度お試しください。');
+      } finally {
+        state.submitting = false;
+        btnSubmit.disabled = false;
+        btnBack.disabled = false;
+        btnSubmit.textContent = 'この内容で予約を確定する';
+      }
+    }
+
+    function closeLiffWindow() {
+      if (typeof liff !== 'undefined' && liff.isInClient()) {
+        liff.closeWindow();
+      } else {
+        loadScheduleData();
+      }
+    }
+
+    function showView(viewId) {
+      ['viewLoading', 'viewFatalError', 'viewCalendar', 'viewForm', 'viewDone'].forEach(id => {
+        document.getElementById(id).classList.toggle('hidden', id !== viewId);
+      });
+    }
+
+    function setLoadingText(text) {
+      document.getElementById('loadingText').textContent = text;
+    }
+
+    function showFatalError(msg) {
+      document.getElementById('fatalErrorText').textContent = msg;
+      showView('viewFatalError');
+    }
+
+    function showFormError(msg) {
+      const el = document.getElementById('formError');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      window.scrollTo(0, 0);
+    }
+
+    function hideFormError() {
+      const el = document.getElementById('formError');
+      el.textContent = '';
+      el.classList.add('hidden');
+    }
+
+    function normalizePhone(val) {
+      return String(val || '')
+        .replace(/[０-９]/g, s => String.fromCharCode(s.charCodeAt(0) - 0xFEE0))
+        .replace(/[^\d]/g, '');
+    }
+
+    function toMinutes(timeStr) {
+      const parts = timeStr.split(':');
+      return Number(parts[0]) * 60 + Number(parts[1]);
+    }
+
+    function calcEndTime(startTime, durationMin) {
+      const total = toMinutes(startTime) + Number(durationMin);
+      const h = Math.floor(total / 60);
+      const m = total % 60;
+      return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+  </script>
+</body>
+</html>
