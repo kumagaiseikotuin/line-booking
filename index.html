@@ -712,13 +712,14 @@
             return;
           }
 
+          const effectiveMenu = state.isKnownUser ? 'repeat' : preselect.menu;
           const days = json.days || [];
           const dayIdx = days.findIndex(function(d) { return d.date === preselect.date; });
           const dayObj = dayIdx !== -1 ? days[dayIdx] : null;
-          const targetSlots = dayObj && !dayObj.isClosed && dayObj.slots ? (dayObj.slots[preselect.menu] || []) : [];
+          const targetSlots = dayObj && !dayObj.isClosed && dayObj.slots ? (dayObj.slots[effectiveMenu] || []) : [];
 
           if (dayObj && targetSlots.indexOf(preselect.time) !== -1) {
-            state.selectedMenu = preselect.menu;
+            state.selectedMenu = effectiveMenu;
             state.weekStartIndex = Math.floor(dayIdx / 7) * 7;
             updateMenuUI();
             renderScheduleTable();
