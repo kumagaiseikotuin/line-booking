@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>くまがい整骨院 患者様登録</title>
+  <title>くまがい整骨院 LINE登録</title>
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <style>
-    html, body, header, main, section, div, p, h1, h2, input, button {
+    html, body, header, main, section, div, p, h1, h2, input, button, a {
       box-sizing: border-box;
     }
     body {
@@ -42,6 +42,12 @@
       color: #555555;
       margin: 0 0 16px;
     }
+    .step-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: #165c4a;
+      margin: 0 0 10px;
+    }
     .form-group {
       margin-bottom: 14px;
     }
@@ -64,6 +70,7 @@
       margin: 4px 0 0;
     }
     .btn {
+      display: block;
       width: 100%;
       padding: 13px;
       border: none;
@@ -72,8 +79,20 @@
       color: #ffffff;
       font-size: 16px;
       font-weight: 700;
+      text-align: center;
+      text-decoration: none;
       cursor: pointer;
-      margin-top: 6px;
+      margin-top: 8px;
+    }
+    .btn-line {
+      background: #06c755;
+    }
+    .btn-secondary {
+      background: #ffffff;
+      color: #222222;
+      border: 1px solid #c5ceca;
+      font-size: 14px;
+      margin-top: 10px;
     }
     .btn:disabled {
       opacity: 0.55;
@@ -86,6 +105,7 @@
       padding: 10px 12px;
       font-size: 13px;
       margin-bottom: 14px;
+      white-space: pre-wrap;
     }
     .center {
       text-align: center;
@@ -117,8 +137,25 @@
       <p style="margin: 0;">読み込み中...</p>
     </section>
 
+    <section id="viewFatal" class="card hidden">
+      <div id="fatalBox" class="error"></div>
+      <button type="button" class="btn btn-secondary" onclick="location.reload()">再読み込みする</button>
+    </section>
+
+    <section id="viewNeedFriend" class="card hidden">
+      <p class="step-title">ステップ1：LINEの友だち追加</p>
+      <p class="lead">
+        ご予約の確認や前日のご案内をLINEでお届けするため、最初に公式LINEの「友だち追加」が必要です。<br>
+        下の緑のボタンから友だち追加をして、この画面へ戻ってから「次へ進む」を押してください。
+      </p>
+      <div id="friendErrorBox" class="error hidden"></div>
+      <a href="https://lin.ee/dLiWZiS" class="btn btn-line" onclick="openAddFriend(event)">公式LINEを友だち追加する</a>
+      <button type="button" id="btnRecheck" class="btn btn-secondary" onclick="recheckFriendship()">友だち追加しました（次へ進む）</button>
+    </section>
+
     <section id="viewForm" class="card hidden">
-      <p class="lead">お名前と携帯電話番号を入力して「登録する」を押してください。</p>
+      <p class="step-title">患者様情報の登録</p>
+      <p class="lead">友だち追加を確認できました。お名前と携帯電話番号を入力して「登録する」を押してください。</p>
       <div id="errorBox" class="error hidden"></div>
 
       <div class="form-group">
@@ -144,13 +181,19 @@
   </main>
 
   <script>
-    // 以下の2か所をご自身の値に書き換えてください
+    // 以下の1か所だけGASのウェブアプリURL（https://script.google.com/macros/s/〜/exec）に書き換えてください
     const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbyZjZjff171pjh0RLh3eI074jKtvSvxodMTbLeHIf_x0t4-Zi29F9p5Zfau9ZxAcAVb/exec';
     const LIFF_ID = '2013221512-v5XBJytV';
+    const ADD_FRIEND_URL = 'https://lin.ee/dLiWZiS';
 
     let lineUserId = '';
 
     window.addEventListener('DOMContentLoaded', async function() {
+      if (!GAS_API_URL.startsWith('https://script.google.com/')) {
+        showFatal('GAS_API_URLが未設定です。register.html内のURLを設定してください。');
+        return;
+      }
+
       try {
         await liff.init({ liffId: LIFF_ID });
         if (!liff.isLoggedIn()) {
@@ -159,12 +202,52 @@
         }
         const profile = await liff.getProfile();
         lineUserId = profile.userId || '';
-        showView('viewForm');
+        if (!lineUserId) {
+          showFatal('LINEのアカウント情報を取得できませんでした。LINEアプリから開き直してください。');
+          return;
+        }
+
+        await checkFriendship(false);
       } catch (err) {
-        showView('viewForm');
-        showError('LINEとの連携に失敗しました。LINEアプリから開き直してください。');
+        showFatal('LINEとの連携に失敗しました。LINEアプリから開き直してください。\n詳細: ' + (err.message || err));
       }
     });
+
+    async function checkFriendship(isRecheck) {
+      try {
+        const res = await liff.getFriendship();
+        if (res && res.friendFlag) {
+          hideFriendError();
+          showView('viewForm');
+          return;
+        }
+        showView('viewNeedFriend');
+        if (isRecheck) {
+          showFriendError('まだ友だち追加が確認できませんでした。上の緑のボタンから友だち追加（またはブロック解除）を行ったあと、もう一度押してください。');
+        }
+      } catch (err) {
+        showFatal('友だち状態の確認に失敗しました。\nLINE Developersの「チャネル基本設定」で、リンクされたLINE公式アカウントが設定されているかご確認ください。');
+      }
+    }
+
+    function openAddFriend(e) {
+      if (typeof liff !== 'undefined' && liff.isInClient()) {
+        e.preventDefault();
+        liff.openWindow({ url: ADD_FRIEND_URL, external: true });
+      }
+    }
+
+    async function recheckFriendship() {
+      const btn = document.getElementById('btnRecheck');
+      btn.disabled = true;
+      btn.textContent = '確認しています...';
+      try {
+        await checkFriendship(true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '友だち追加しました（次へ進む）';
+      }
+    }
 
     async function submitRegister() {
       const name = document.getElementById('inputName').value.trim();
@@ -222,9 +305,26 @@
     }
 
     function showView(id) {
-      ['viewLoading', 'viewForm', 'viewDone'].forEach(function(v) {
+      ['viewLoading', 'viewFatal', 'viewNeedFriend', 'viewForm', 'viewDone'].forEach(function(v) {
         document.getElementById(v).classList.toggle('hidden', v !== id);
       });
+    }
+
+    function showFatal(msg) {
+      document.getElementById('fatalBox').textContent = msg;
+      showView('viewFatal');
+    }
+
+    function showFriendError(msg) {
+      const el = document.getElementById('friendErrorBox');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    }
+
+    function hideFriendError() {
+      const el = document.getElementById('friendErrorBox');
+      el.textContent = '';
+      el.classList.add('hidden');
     }
 
     function showError(msg) {
