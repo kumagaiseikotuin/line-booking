@@ -24,7 +24,7 @@
       --sun: #d03c3c;
     }
 
-    html, body, header, main, section, div, p, h1, h2, table, th, td, input, button {
+    html, body, header, main, section, div, p, h1, h2, table, th, td, input, button, a {
       box-sizing: border-box;
     }
 
@@ -76,6 +76,29 @@
       font-weight: 700;
       margin: 0 0 10px;
       color: var(--primary-dark);
+    }
+
+    .friend-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--primary-dark);
+      margin: 0 0 10px;
+    }
+
+    .friend-lead {
+      font-size: 13px;
+      color: #555555;
+      margin: 0 0 14px;
+    }
+
+    .friend-slot-note {
+      background: var(--primary-light);
+      border: 1px solid #b8dfd2;
+      color: var(--primary-dark);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 13px;
+      margin-bottom: 14px;
     }
 
     .notice-box {
@@ -373,6 +396,7 @@
     }
 
     .btn-primary {
+      display: block;
       width: 100%;
       padding: 13px;
       border: none;
@@ -381,7 +405,13 @@
       color: #ffffff;
       font-size: 16px;
       font-weight: 700;
+      text-align: center;
+      text-decoration: none;
       cursor: pointer;
+    }
+
+    .btn-line {
+      background: #06c755;
     }
 
     .btn-primary:disabled {
@@ -390,6 +420,7 @@
     }
 
     .btn-secondary {
+      display: block;
       width: 100%;
       padding: 11px;
       border: 1px solid var(--border);
@@ -398,8 +429,14 @@
       color: var(--text);
       font-size: 14px;
       font-weight: 700;
+      text-align: center;
       cursor: pointer;
       margin-top: 10px;
+    }
+
+    .btn-secondary:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
     }
 
     .alert-error {
@@ -464,6 +501,18 @@
     <section id="viewFatalError" class="card hidden">
       <div class="alert-error" id="fatalErrorText"></div>
       <button type="button" class="btn-secondary" onclick="location.reload()">再読み込みする</button>
+    </section>
+
+    <section id="viewNeedFriend" class="card hidden">
+      <p class="friend-title">はじめに：公式LINEの友だち追加</p>
+      <p class="friend-lead">
+        ご予約確定のご連絡や前日のご案内をLINEでお届けするため、先に公式LINEの「友だち追加」が必要です。<br>
+        下の緑のボタンから友だち追加をして、この画面へ戻ってから「次へ進む」を押してください。
+      </p>
+      <div id="friendSlotNote" class="friend-slot-note hidden"></div>
+      <div id="friendErrorBox" class="alert-error hidden"></div>
+      <a href="https://lin.ee/dLiWZiS" target="_blank" rel="noopener noreferrer" class="btn-primary btn-line" onclick="openAddFriend(event)">公式LINEを友だち追加する</a>
+      <button type="button" id="btnRecheckFriend" class="btn-secondary" onclick="recheckFriendship()">友だち追加しました（次へ進む）</button>
     </section>
 
     <section id="viewCalendar" class="hidden">
@@ -554,6 +603,7 @@
     // 以下の1か所だけGASのウェブアプリURL（https://script.google.com/macros/s/〜/exec）に書き換えてください
     const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbyZjZjff171pjh0RLh3eI074jKtvSvxodMTbLeHIf_x0t4-Zi29F9p5Zfau9ZxAcAVb/exec';
     const LIFF_ID = '2013221512-v5XBJytV';
+    const ADD_FRIEND_URL = 'https://lin.ee/dLiWZiS';
     const CLINIC_NAME = 'くまがい整骨院 ネット予約';
     const PRESELECT_STORAGE_KEY = 'kumagai_booking_preselect';
 
@@ -565,7 +615,8 @@
       selectedSlot: null,
       data: null,
       submitting: false,
-      didAutoSelect: false
+      didAutoSelect: false,
+      pendingPreselect: null
     };
 
     document.getElementById('headerTitle').textContent = CLINIC_NAME;
@@ -655,14 +706,68 @@
         try {
           const profile = await liff.getProfile();
           state.userId = profile.userId || '';
+          if (!state.userId) {
+            throw new Error('userIdが空です');
+          }
         } catch (profileErr) {
           showFatalError('LINEのプロフィール取得に失敗しました。LINE DevelopersのLIFF設定でScopeの「profile」がオンになっているか確認してください。');
           return;
         }
 
-        await loadScheduleData(preselect);
+        state.pendingPreselect = preselect;
+        await checkFriendshipAndProceed(false);
       } catch (err) {
         showFatalError('画面の初期化に失敗しました。\n' + (err.message || err));
+      }
+    }
+
+    async function checkFriendshipAndProceed(isRecheck) {
+      try {
+        if (!isRecheck) {
+          setLoadingText('友だち登録の状態を確認しています...');
+        }
+        const res = await liff.getFriendship();
+        if (res && res.friendFlag) {
+          hideFriendError();
+          await loadScheduleData(state.pendingPreselect);
+          return;
+        }
+
+        const slotNote = document.getElementById('friendSlotNote');
+        if (state.pendingPreselect) {
+          slotNote.textContent =
+            'ご選択中の日時（' + state.pendingPreselect.date + ' ' + state.pendingPreselect.time + '）は、友だち追加のあとにそのまま引き継がれます。';
+          slotNote.classList.remove('hidden');
+        } else {
+          slotNote.textContent = '';
+          slotNote.classList.add('hidden');
+        }
+
+        showView('viewNeedFriend');
+        if (isRecheck) {
+          showFriendError('まだ友だち追加が確認できませんでした。上の緑のボタンから友だち追加（またはブロック解除）を行ったあと、もう一度押してください。');
+        }
+      } catch (err) {
+        showFatalError('友だち状態の確認に失敗しました。\nLINE Developersの「チャネル基本設定」で、リンクされたLINE公式アカウントが設定されているかご確認ください。');
+      }
+    }
+
+    function openAddFriend(e) {
+      if (typeof liff !== 'undefined' && liff.isInClient()) {
+        e.preventDefault();
+        liff.openWindow({ url: ADD_FRIEND_URL, external: true });
+      }
+    }
+
+    async function recheckFriendship() {
+      const btn = document.getElementById('btnRecheckFriend');
+      btn.disabled = true;
+      btn.textContent = '確認しています...';
+      try {
+        await checkFriendshipAndProceed(true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '友だち追加しました（次へ進む）';
       }
     }
 
@@ -976,7 +1081,7 @@
     }
 
     function showView(viewId) {
-      ['viewLoading', 'viewFatalError', 'viewCalendar', 'viewForm', 'viewDone'].forEach(function(id) {
+      ['viewLoading', 'viewFatalError', 'viewNeedFriend', 'viewCalendar', 'viewForm', 'viewDone'].forEach(function(id) {
         document.getElementById(id).classList.toggle('hidden', id !== viewId);
       });
     }
@@ -988,6 +1093,18 @@
     function showFatalError(msg) {
       document.getElementById('fatalErrorText').textContent = msg;
       showView('viewFatalError');
+    }
+
+    function showFriendError(msg) {
+      const el = document.getElementById('friendErrorBox');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    }
+
+    function hideFriendError() {
+      const el = document.getElementById('friendErrorBox');
+      el.textContent = '';
+      el.classList.add('hidden');
     }
 
     function showPreselectNotice(msg) {
