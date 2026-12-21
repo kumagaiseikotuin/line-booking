@@ -424,6 +424,15 @@
       box-shadow: 0 0 0 2px rgba(31, 122, 99, 0.15);
     }
 
+    .form-input:disabled {
+      background: #eef2f0;
+      color: #444444;
+      -webkit-text-fill-color: #444444;
+      border-color: #d4dcd8;
+      opacity: 1;
+      cursor: not-allowed;
+    }
+
     .form-help {
       font-size: 12px;
       color: var(--sub);
@@ -611,7 +620,7 @@
       <div id="familySelectGroup" class="form-group hidden">
         <label class="form-label">どなたのご予約ですか？</label>
         <div id="familyTabs" class="family-tabs"></div>
-        <p class="form-help">※お名前をタップすると下の入力欄へ自動で切り替わります。</p>
+        <p class="form-help">※ご予約される方のお名前をタップしてお選びください。</p>
       </div>
 
       <div class="form-group">
@@ -622,7 +631,8 @@
       <div class="form-group">
         <label class="form-label" for="inputPhone">携帯電話番号<span class="req">必須</span></label>
         <input type="tel" id="inputPhone" class="form-input" inputmode="tel" placeholder="例：09012345678" autocomplete="tel">
-        <p class="form-help">※ハイフンなしで入力してください。2回目以降は自動入力されます。</p>
+        <p id="phoneHelp" class="form-help">※ハイフンなしで入力してください。2回目以降は自動入力されます。</p>
+        <p id="lockedNotice" class="form-help hidden">※ご登録済みのため自動入力で固定されています。お名前・電話番号の変更やご家族の追加は、LINEトークまたは受付にてお知らせください。</p>
       </div>
 
       <button type="button" id="btnSubmit" class="btn-primary" onclick="submitReservation()">この内容で予約を確定する</button>
@@ -665,10 +675,7 @@
     document.getElementById('headerTitle').textContent = CLINIC_NAME;
     document.title = CLINIC_NAME;
 
-    window.addEventListener('DOMContentLoaded', function() {
-      document.getElementById('inputName').addEventListener('input', syncFamilyButtonsWithInput);
-      initApp();
-    });
+    window.addEventListener('DOMContentLoaded', initApp);
 
     function getPreselectParams() {
       const params = new URLSearchParams(window.location.search);
@@ -849,12 +856,11 @@
           document.getElementById('inputPhone').value = state.customers[0].phone || '';
         } else {
           state.selectedCustomerIndex = -1;
-          if (json.customer) {
-            document.getElementById('inputName').value = json.customer.name || '';
-            document.getElementById('inputPhone').value = json.customer.phone || '';
-          }
+          document.getElementById('inputName').value = (json.customer && json.customer.name) || '';
+          document.getElementById('inputPhone').value = (json.customer && json.customer.phone) || '';
         }
         renderFamilySelector();
+        applyCustomerInputLock();
 
         if (json.config && json.config.deadlineHours > 0) {
           document.getElementById('deadlineNote').textContent = '※開始' + json.config.deadlineHours + '時間前まで受付';
@@ -909,6 +915,22 @@
       }
     }
 
+    function applyCustomerInputLock() {
+      const inputName = document.getElementById('inputName');
+      const inputPhone = document.getElementById('inputPhone');
+      const phoneHelp = document.getElementById('phoneHelp');
+      const lockedNotice = document.getElementById('lockedNotice');
+
+      const lockName = state.isKnownUser && inputName.value.trim() !== '';
+      const lockPhone = state.isKnownUser && normalizePhone(inputPhone.value) !== '';
+
+      inputName.disabled = lockName;
+      inputPhone.disabled = lockPhone;
+
+      phoneHelp.classList.toggle('hidden', lockPhone);
+      lockedNotice.classList.toggle('hidden', !(lockName || lockPhone));
+    }
+
     function renderFamilySelector() {
       const group = document.getElementById('familySelectGroup');
       const tabsEl = document.getElementById('familyTabs');
@@ -939,24 +961,9 @@
 
       state.selectedCustomerIndex = idx;
       document.getElementById('inputName').value = member.name || '';
-      if (member.phone) {
-        document.getElementById('inputPhone').value = member.phone;
-      }
+      document.getElementById('inputPhone').value = member.phone || '';
       updateFamilyButtonStyles();
-    }
-
-    function syncFamilyButtonsWithInput() {
-      if (state.customers.length < 2) return;
-      const currentNorm = normalizeName(document.getElementById('inputName').value);
-      let matchedIdx = -1;
-      for (let i = 0; i < state.customers.length; i++) {
-        if (normalizeName(state.customers[i].name) === currentNorm) {
-          matchedIdx = i;
-          break;
-        }
-      }
-      state.selectedCustomerIndex = matchedIdx;
-      updateFamilyButtonStyles();
+      applyCustomerInputLock();
     }
 
     function updateFamilyButtonStyles() {
@@ -1114,7 +1121,7 @@
       document.getElementById('confirmDateTime').textContent =
         dayObj.label + '（' + dayObj.dow + '） ' + startTime + '〜' + endTime;
 
-      syncFamilyButtonsWithInput();
+      applyCustomerInputLock();
       hideFormError();
       showView('viewForm');
       window.scrollTo(0, 0);
@@ -1253,10 +1260,6 @@
       const el = document.getElementById('formError');
       el.textContent = '';
       el.classList.add('hidden');
-    }
-
-    function normalizeName(val) {
-      return String(val || '').replace(/[\s\u3000]+/g, '').trim();
     }
 
     function normalizePhone(val) {
