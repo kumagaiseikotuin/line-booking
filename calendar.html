@@ -469,6 +469,11 @@
             link.target = '_blank';
             link.rel = 'noopener noreferrer';
             link.setAttribute('aria-label', d.label + ' ' + timeStr + 'をLINEで予約する');
+            link.addEventListener('click', function() {
+              if (typeof gtag === 'function') {
+                gtag('event', 'line_booking_click', { menu_type: state.selectedMenu });
+              }
+            });
             td.appendChild(link);
           } else {
             td.innerHTML = '<div class="slot-ng">×</div>';
