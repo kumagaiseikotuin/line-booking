@@ -4,14 +4,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ネット予約</title>
-  <!-- Google tag (gtag.js) -->
-  <script async src="https://www.googletagmanager.com/gtag/js?id=G-7N84G0G5CP"></script>
-  <script>
-    window.dataLayer = window.dataLayer || [];
-    function gtag(){dataLayer.push(arguments);}
-    gtag('js', new Date());
-    gtag('config', 'G-7N84G0G5CP');
-  </script>
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <style>
     :root {
@@ -32,7 +24,7 @@
       --sun: #d03c3c;
     }
 
-    html, body, header, main, section, div, p, h1, h2, table, th, td, input, button, a {
+    html, body, header, main, section, div, p, h1, h2, table, th, td, input, textarea, button, a {
       box-sizing: border-box;
     }
 
@@ -416,10 +408,22 @@
       font-weight: 700;
     }
 
+    .opt {
+      display: inline-block;
+      background: #6c7a74;
+      color: #ffffff;
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      margin-left: 6px;
+      font-weight: 700;
+    }
+
     .form-input {
       width: 100%;
       padding: 11px 12px;
       font-size: 16px;
+      font-family: inherit;
       border: 1px solid #c5ceca;
       border-radius: 8px;
       background: #ffffff;
@@ -439,6 +443,12 @@
       border-color: #d4dcd8;
       opacity: 1;
       cursor: not-allowed;
+    }
+
+    .form-textarea {
+      min-height: 88px;
+      resize: vertical;
+      line-height: 1.5;
     }
 
     .form-help {
@@ -641,6 +651,12 @@
         <input type="tel" id="inputPhone" class="form-input" inputmode="tel" placeholder="例：09012345678" autocomplete="tel">
         <p id="phoneHelp" class="form-help">※ハイフンなしで入力してください。2回目以降は自動入力されます。</p>
         <p id="lockedNotice" class="form-help hidden">※ご登録済みのため自動入力で固定されています。お名前・電話番号の変更やご家族の追加は、LINEトークまたは受付にてお知らせください。</p>
+      </div>
+
+      <div id="symptomGroup" class="form-group hidden">
+        <label class="form-label" for="inputSymptom">気になる症状・お身体のお悩み<span class="opt">任意</span></label>
+        <textarea id="inputSymptom" class="form-input form-textarea" rows="3" maxlength="300" placeholder="例：肩こり、ギックリ腰、姿勢のゆがみが気になるなど"></textarea>
+        <p class="form-help">※事前にご記入いただくと当日のご案内がスムーズです。未入力のままでもご予約いただけます。</p>
       </div>
 
       <button type="button" id="btnSubmit" class="btn-primary" onclick="submitReservation()">この内容で予約を確定する</button>
@@ -852,6 +868,8 @@
         state.isKnownUser = !!json.isKnownUser;
         state.selectedMenu = json.defaultMenu === 'repeat' ? 'repeat' : 'first';
         state.weekStartIndex = 0;
+
+        document.getElementById('inputSymptom').value = '';
 
         const rawCustomers = Array.isArray(json.customers) ? json.customers : [];
         state.customers = rawCustomers.filter(function(c) {
@@ -1129,6 +1147,9 @@
       document.getElementById('confirmDateTime').textContent =
         dayObj.label + '（' + dayObj.dow + '） ' + startTime + '〜' + endTime;
 
+      // 初回メニューのときだけ「気になる症状・お悩み」欄を表示
+      document.getElementById('symptomGroup').classList.toggle('hidden', isRepeat);
+
       applyCustomerInputLock();
       hideFormError();
       showView('viewForm');
@@ -1148,6 +1169,9 @@
       const name = document.getElementById('inputName').value.trim();
       const rawPhone = document.getElementById('inputPhone').value;
       const phone = normalizePhone(rawPhone);
+      const symptom = state.selectedMenu === 'first'
+        ? document.getElementById('inputSymptom').value.trim()
+        : '';
 
       if (!name) {
         showFormError('お名前を入力してください。');
@@ -1174,7 +1198,8 @@
           date: state.selectedSlot.date,
           startTime: state.selectedSlot.startTime,
           name: name,
-          phone: phone
+          phone: phone,
+          symptom: symptom
         };
 
         const res = await fetch(GAS_API_URL, {
@@ -1189,12 +1214,7 @@
           return;
         }
 
-        if (typeof gtag === 'function') {
-          gtag('event', 'line_booking_complete', {
-            menu_type: state.selectedMenu === 'repeat' ? 'repeat' : 'first'
-          });
-        }
-
+        document.getElementById('inputSymptom').value = '';
         document.getElementById('doneDetail').textContent =
           name + '様 ／ ' +
           state.selectedSlot.label + '（' + state.selectedSlot.dow + '） ' +
@@ -1274,6 +1294,10 @@
       const el = document.getElementById('formError');
       el.textContent = '';
       el.classList.add('hidden');
+    }
+
+    function normalizeName(val) {
+      return String(val || '').replace(/[\s\u3000]+/g, '').trim();
     }
 
     function normalizePhone(val) {
