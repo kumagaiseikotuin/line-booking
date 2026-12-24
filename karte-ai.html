@@ -184,6 +184,14 @@
     touch-action: none;
     cursor: crosshair;
   }
+  .intake-preview {
+    max-width: 100%;
+    max-height: 260px;
+    display: block;
+    margin: 10px auto 0 auto;
+    border-radius: 8px;
+    border: 1px solid #dadce0;
+  }
   .small-note {
     font-size: 12px;
     color: #5f6368;
@@ -251,10 +259,22 @@
       <button id="tabPostureBtn" class="tab-btn" onclick="switchTab('posture')">姿勢写真AI分析</button>
     </div>
 
-    <!-- タブ1：音声カルテ -->
+    <!-- タブ1：音声カルテ＋問診票読取 -->
     <div id="audioTab">
       <section class="card">
-        <h2>2. 音声を録音または選択</h2>
+        <h2>2. 問診票写真（表面1枚）を読み込む（任意）</h2>
+        <div class="small-note">
+          表面1枚をそのまま撮影・選択してください。氏名・住所は隠さず撮影して構いませんが、カルテAI側では年代（AF列）と性別（AE列）・症状・生活背景のみを自動反映します。
+        </div>
+        <label for="intakeFileInput">問診票の写真を選択または撮影</label>
+        <input type="file" id="intakeFileInput" accept="image/*" capture="environment" onchange="onIntakeFileSelected(event)">
+        <img id="intakePreview" class="intake-preview hidden" alt="問診票プレビュー">
+        <button id="analyzeIntakeBtn" class="btn btn-secondary" onclick="runIntakeAnalysis()">AIで問診票を自動入力</button>
+        <div id="intakeStatus" class="status-bar hidden"></div>
+      </section>
+
+      <section class="card">
+        <h2>3. 音声を録音または選択</h2>
         <div class="small-note">
           患者さんの氏名・電話番号は録音に入れず、症状や経過をお話しください。iPhoneで10分以上録る場合は、標準の「ボイスメモ」で録音して下のファイル選択から読み込むと確実です。
         </div>
@@ -281,9 +301,9 @@
         <div id="audioStatus" class="status-bar hidden"></div>
       </section>
 
-      <!-- 音声分析の結果確認・修正カード -->
+      <!-- 音声・問診票の結果確認・修正カード -->
       <section id="audioResultCard" class="card hidden">
-        <h2>3. 要約結果の確認・修正と登録</h2>
+        <h2>4. 要約結果の確認・修正と登録</h2>
 
         <div id="redFlagBox" class="alert-box hidden"></div>
         <div id="nextHintBox" class="hint-box hidden"></div>
@@ -325,6 +345,16 @@
 
         <details id="profileDetails" open>
           <summary>基本カルテへの新規・更新候補（空欄の項目は既存データをそのまま残します）</summary>
+          <div class="row">
+            <div>
+              <label for="pf_gender">性別（AE列）</label>
+              <input type="text" id="pf_gender" placeholder="例: 女性 / 男性">
+            </div>
+            <div>
+              <label for="pf_ageGroup">年代（AF列・自動算出）</label>
+              <input type="text" id="pf_ageGroup" placeholder="例: 40代">
+            </div>
+          </div>
           <div id="profileFieldsContainer"></div>
         </details>
 
@@ -409,7 +439,6 @@
 </div>
 
 <script>
-  // ここをステップ2で取得したGASのウェブアプリURLに書き換えてください
   const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbyZjZjff171pjh0RLh3eI074jKtvSvxodMTbLeHIf_x0t4-Zi29F9p5Zfau9ZxAcAVb/exec';
 
   const PROFILE_FIELD_DEFS = [
@@ -443,6 +472,8 @@
   let selectedAudioBlob = null;
   let selectedAudioMime = '';
   let postureCanvasItems = [];
+  let intakeImageBase64 = '';
+  let intakeImageMime = 'image/jpeg';
 
   window.addEventListener('DOMContentLoaded', function() {
     document.getElementById('visitDate').value = getTodayStr();
@@ -578,7 +609,11 @@
       link.classList.add('hidden');
       return;
     }
-    meta.textContent = '主訴: ' + (p.chiefComplaint || '未登録') + ' ／ 姿勢タイプ: ' + (p.postureType || '未登録');
+    const demo = [p.gender, p.ageGroup].filter(Boolean).join('・');
+    meta.textContent =
+      (demo ? demo + ' ／ ' : '') +
+      '主訴: ' + (p.chiefComplaint || '未登録') +
+      ' ／ 姿勢タイプ: ' + (p.postureType || '未登録');
     if (p.slideUrl) {
       link.href = p.slideUrl;
       link.classList.remove('hidden');
@@ -593,6 +628,91 @@
     document.getElementById('postureTab').classList.toggle('hidden', isAudio);
     document.getElementById('tabAudioBtn').classList.toggle('active', isAudio);
     document.getElementById('tabPostureBtn').classList.toggle('active', !isAudio);
+  }
+
+  // --- 問診票写真（表面1枚）の読取 ---
+  function onIntakeFileSelected(ev) {
+    const file = ev.target.files && ev.target.files[0];
+    intakeImageBase64 = '';
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = function(e) {
+      const img = new Image();
+      img.onload = function() {
+        const maxSide = 1600;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+        intakeImageBase64 = dataUrl.split(',')[1] || '';
+        intakeImageMime = 'image/jpeg';
+        const preview = document.getElementById('intakePreview');
+        preview.src = dataUrl;
+        preview.classList.remove('hidden');
+        showStatus('intakeStatus', '問診票写真を読み込みました。「AIで問診票を自動入力」を押してください。', 'info');
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function runIntakeAnalysis() {
+    const customerId = document.getElementById('patientSelect').value;
+    if (!customerId) {
+      showStatus('intakeStatus', '患者さんを選択してください。', 'error');
+      return;
+    }
+    if (!intakeImageBase64) {
+      showStatus('intakeStatus', '問診票の写真を選択してください。', 'error');
+      return;
+    }
+    const btn = document.getElementById('analyzeIntakeBtn');
+    btn.disabled = true;
+    showStatus('intakeStatus', '問診票を読み取り中（数十秒かかります）...', 'info');
+
+    try {
+      const data = await callGas('analyzeIntakeForm', {
+        customerId: customerId,
+        visitDate: document.getElementById('visitDate').value || getTodayStr(),
+        imageBase64: intakeImageBase64,
+        mimeType: intakeImageMime
+      });
+
+      const v = data.visit || {};
+      const pf = data.profileUpdates || {};
+      const p = allPatients.find(function(item) { return item.customerId === customerId; });
+
+      document.getElementById('audioResultCard').classList.remove('hidden');
+
+      if (v.painLevel) document.getElementById('v_painLevel').value = v.painLevel;
+      if (v.condition) document.getElementById('v_condition').value = v.condition;
+      if (v.postureCheck) document.getElementById('v_postureCheck').value = v.postureCheck;
+
+      const genderVal = pf.gender || (p && p.gender) || '';
+      const ageGroupVal = pf.ageGroup || (p && p.ageGroup) || '';
+      document.getElementById('pf_gender').value = genderVal;
+      document.getElementById('pf_ageGroup').value = ageGroupVal;
+
+      PROFILE_FIELD_DEFS.forEach(function(def) {
+        if (pf[def.key]) {
+          document.getElementById('pf_' + def.key).value = pf[def.key];
+        }
+      });
+
+      showStatus(
+        'intakeStatus',
+        '問診票を自動入力しました（年代: ' + (ageGroupVal || '未判定') + '）。確認画面で修正して登録できます。',
+        'ok'
+      );
+    } catch (err) {
+      showStatus('intakeStatus', err.message, 'error');
+    } finally {
+      btn.disabled = false;
+    }
   }
 
   // --- 音声録音 ---
@@ -717,6 +837,7 @@
 
       const v = data.visit || {};
       const pf = data.profileUpdates || {};
+      const cur = data.currentProfile || {};
 
       document.getElementById('v_painLevel').value = v.painLevel || '';
       document.getElementById('v_condition').value = v.condition || '';
@@ -745,8 +866,13 @@
         hintBox.classList.add('hidden');
       }
 
+      document.getElementById('pf_gender').value = pf.gender || cur.gender || '';
+      document.getElementById('pf_ageGroup').value = pf.ageGroup || cur.ageGroup || '';
+
       PROFILE_FIELD_DEFS.forEach(function(def) {
-        document.getElementById('pf_' + def.key).value = pf[def.key] || '';
+        const incoming = pf[def.key] || '';
+        const existing = document.getElementById('pf_' + def.key).value || '';
+        document.getElementById('pf_' + def.key).value = incoming || existing;
       });
 
       document.getElementById('audioResultCard').classList.remove('hidden');
@@ -777,7 +903,10 @@
       nextAiHint: document.getElementById('v_nextAiHint').value.trim()
     };
 
-    const profileUpdates = {};
+    const profileUpdates = {
+      gender: document.getElementById('pf_gender').value.trim(),
+      ageGroup: document.getElementById('pf_ageGroup').value.trim()
+    };
     PROFILE_FIELD_DEFS.forEach(function(def) {
       const val = document.getElementById('pf_' + def.key).value.trim();
       if (val !== '') profileUpdates[def.key] = val;
