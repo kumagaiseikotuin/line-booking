@@ -4,6 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ネット予約</title>
+  <!-- Google tag (gtag.js) -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-7N84G0G5CP"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'G-7N84G0G5CP');
+  </script>
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <style>
     :root {
@@ -1214,18 +1222,19 @@
           return;
         }
 
+        if (typeof gtag === 'function') {
+          gtag('event', 'line_booking_complete', {
+            menu_type: state.selectedMenu
+          });
+        }
+
         document.getElementById('inputSymptom').value = '';
         document.getElementById('doneDetail').textContent =
           name + '様 ／ ' +
           state.selectedSlot.label + '（' + state.selectedSlot.dow + '） ' +
           json.startTime + '〜' + json.endTime + ' ／ ' + json.menu;
         showView('viewDone');
-
-        if (typeof liff !== 'undefined' && liff.isInClient()) {
-          setTimeout(function() {
-            liff.closeWindow();
-          }, 2000);
-        }
+        window.scrollTo(0, 0);
       } catch (err) {
         showFormError('通信エラーが発生しました。電波の良い場所で再度お試しください。');
       } finally {
